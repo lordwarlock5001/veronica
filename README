@@ -1,0 +1,155 @@
+# Veronica 🚀
+### Self-Hosted LLM Deployment & Infrastructure Automation Platform
+
+Veronica is an infrastructure automation and LLM deployment project designed to deploy and manage Large Language Models (LLMs) across local and cloud environments.
+
+The platform aims to provide a flexible and scalable environment for running coding-focused LLMs, supporting local development through **Ollama** and production deployments using **vLLM** on AWS GPU-enabled infrastructure.
+
+It uses **Terraform** for infrastructure provisioning and **Ansible** for automated installation, configuration, and deployment.
+
+## 🎯 Project Goals
+
+- Deploy open-source LLMs on AWS infrastructure with GPU support.
+- Support local LLM execution using Ollama.
+- Support production-grade inference using vLLM.
+- Automate cloud infrastructure provisioning using Terraform.
+- Automate server configuration and software installation using Ansible.
+- Integrate Model Context Protocol (MCP) to allow LLMs to access external tools, services, and contextual data.
+- Build an extensible environment specifically optimized for coding-related tasks.
+
+## 🏗️ Architecture Overview
+
+Veronica will support two primary deployment environments:
+
+### 1. Local Development
+
+- **Inference Engine:** Ollama
+- Run and test LLMs locally.
+- Experiment with different open-source models.
+- Develop and validate integrations before production deployment.
+
+### 2. Production Environment
+
+- **Cloud Provider:** AWS
+- **Compute:** GPU-enabled EC2 instances
+- **Inference Engine:** vLLM
+- Deploy and serve LLMs using optimized inference infrastructure.
+- Support scalable and high-performance model serving.
+
+## 🛠️ Technology Stack
+
+| Component | Technology | Purpose |
+|---|---|---|
+| Local Inference | Ollama | Local model execution |
+| Production Inference | vLLM | High-performance LLM serving |
+| Cloud Provider | AWS | GPU-enabled cloud infrastructure |
+| Infrastructure as Code | Terraform | Infrastructure provisioning |
+| Configuration Management | Ansible | Installation and configuration |
+| Context Integration | MCP | External tools and data integration |
+| Primary Use Case | Coding LLMs | AI-powered coding assistance |
+
+## 🔄 Deployment Workflow
+
+```text
+                  VERONICA
+                      |
+             Deployment Environment
+                      |
+             +--------+--------+
+             |                 |
+          LOCAL             PRODUCTION
+             |                 |
+          Ollama              AWS
+                               |
+                         GPU EC2 Instance
+                               |
+                             Ansible
+                               |
+                             vLLM
+                               |
+                         Model Serving
+                               |
+                         MCP Integration
+                               |
+                     External Tools & Data
+```
+
+## 🧠 MCP Integration
+
+Veronica will implement Model Context Protocol (MCP) to extend the capabilities of deployed LLMs beyond their internal model knowledge.
+
+MCP integration will enable models to interact with external systems and retrieve contextual information through connected MCP servers.
+
+Potential integrations include:
+
+- GitHub repositories and source code.
+- Documentation and technical knowledge bases.
+- External APIs and services.
+- Development tools and automation workflows.
+- Real-time contextual data.
+
+The objective is to build a coding-focused LLM environment that can access relevant external context and tools when required.
+
+## 📁 Planned Repository Structure
+
+```text
+veronica/
+│
+├── terraform/
+│   ├── modules/
+│   ├── environments/
+│   │   ├── dev/
+│   │   └── prod/
+│   └── main.tf
+│
+├── ansible/
+│   ├── inventory/
+│   ├── playbooks/
+│   ├── roles/
+│   └── ansible.cfg
+│
+├── ollama/
+│   └── README.md
+│
+├── vllm/
+│   ├── Dockerfile
+│   └── README.md
+│
+├── mcp/
+│   ├── servers/
+│   └── config/
+│
+├── scripts/
+│
+├── docs/
+│
+├── .gitignore
+└── README.md
+```
+
+## 🗺️ Development Roadmap
+
+- [ ] Set up the initial repository structure.
+- [ ] Configure local Ollama integration.
+- [ ] Identify and evaluate coding-focused open-source LLMs.
+- [ ] Create Terraform modules for AWS GPU infrastructure.
+- [ ] Implement Ansible playbooks for automated server configuration.
+- [ ] Automate vLLM installation and configuration.
+- [ ] Deploy the first LLM model on AWS GPU infrastructure.
+- [ ] Expose model inference through an API.
+- [ ] Implement MCP server and client integration.
+- [ ] Connect MCP tools and external data sources.
+- [ ] Implement monitoring, logging, and resource utilization tracking.
+- [ ] Optimize GPU utilization and inference performance.
+
+## 🎯 Long-Term Vision
+
+Build Veronica into a self-hosted, cloud-independent LLM deployment platform focused on coding workloads.
+
+The goal is to make deploying, configuring, managing, and extending coding-focused LLMs straightforward through infrastructure automation and standardized model-serving interfaces.
+
+**Veronica — Your own AI infrastructure, your own models, your own control.**
+
+---
+
+*Project Status: Under Development 🚧*
