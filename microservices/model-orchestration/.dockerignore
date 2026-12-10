@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.dockerignore
+.pytest_cache/
+Dockerfile
+README.md
+tests/
+scripts/
+reports/
+pytest.ini
+requirements-dev.txt
+# Never ship credentials in the image
+config.json
+config.example.json

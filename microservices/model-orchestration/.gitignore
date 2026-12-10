@@ -1,0 +1,4 @@
+# Real config holds MongoDB credentials and the JWT secret
+config.json
+reports/
+.pytest_cache/

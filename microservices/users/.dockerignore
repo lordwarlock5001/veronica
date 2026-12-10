@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.dockerignore
+Dockerfile
+Jenkinsfile
+README.md
+reports/
+# Never ship credentials in the image
+config.json
+config.example.json

@@ -1,0 +1,37 @@
+{
+  "app": {
+    "name": "veronica-model-orchestration",
+    "host": "127.0.0.1",
+    "port": 8002,
+    "log_level": "INFO",
+    "cors_origins": ["http://localhost:5173"]
+  },
+  "mongodb": {
+    "uri": "mongodb://localhost:27017",
+    "username": "veronica",
+    "password": "change-me",
+    "auth_source": "admin",
+    "database": "veronica_models"
+  },
+  "auth": {
+    "jwt_secret": "replace-with-a-random-secret-of-at-least-32-chars",
+    "algorithms": ["HS256"],
+    "issuer": null,
+    "audience": null,
+    "role_claim": "role",
+    "admin_role": "admin"
+  },
+  "credentials": {
+    "allowed_env_vars": ["ANTHROPIC_API_KEY", "VLLM_API_KEY", "OLLAMA_API_KEY"],
+    "secret_cache_ttl_seconds": 300
+  },
+  "inference": {
+    "request_timeout_seconds": 600,
+    "stream_first_token_timeout_seconds": 300,
+    "stream_idle_timeout_seconds": 120,
+    "keepalive_interval_seconds": 15,
+    "connect_timeout_seconds": 10,
+    "health_check_timeout_seconds": 20,
+    "health_check_interval_seconds": 0
+  }
+}

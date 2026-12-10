@@ -1,0 +1,160 @@
+// CI pipeline for the users microservice.
+// Agent requirements: Docker CLI with access to a Docker daemon. Scanners run as containers,
+// so Trivy and Bandit do not need to be installed on the agent.
+//
+// Optional push: create a Jenkins "Username with password" credential with id
+// `docker-registry-creds` and set REGISTRY (e.g. registry.example.com/veronica).
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    parameters {
+        booleanParam(name: 'PUSH_IMAGE', defaultValue: false, description: 'Push the image to REGISTRY after scans pass')
+        string(name: 'REGISTRY', defaultValue: '', description: 'Registry/namespace to push to, e.g. registry.example.com/veronica')
+        booleanParam(name: 'FAIL_ON_CVE', defaultValue: true, description: 'Fail the build on HIGH/CRITICAL findings')
+    }
+
+    environment {
+        SERVICE_DIR   = 'microservices/users'
+        IMAGE_NAME    = 'veronica-users'
+        IMAGE_TAG     = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(8) : env.BUILD_NUMBER}"
+        TRIVY_IMAGE   = 'aquasec/trivy:latest'
+        TRIVY_CACHE   = "${env.WORKSPACE}/.trivy-cache"
+        REPORT_DIR    = 'reports'
+        SEVERITY      = 'HIGH,CRITICAL'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh 'mkdir -p "$TRIVY_CACHE" "$SERVICE_DIR/$REPORT_DIR"'
+            }
+        }
+
+        stage('Code scans') {
+            parallel {
+                stage('SAST (Bandit)') {
+                    steps {
+                        dir(env.SERVICE_DIR) {
+                            sh '''
+                                docker run --rm -v "$PWD":/src -w /src python:3.12-slim-bookworm sh -c "
+                                  pip install -q bandit &&
+                                  bandit -r app -f json -o $REPORT_DIR/bandit.json --exit-zero &&
+                                  bandit -r app --severity-level medium --confidence-level medium"
+                            '''
+                        }
+                    }
+                }
+
+                stage('Dependencies, secrets & misconfig (Trivy fs)') {
+                    steps {
+                        dir(env.SERVICE_DIR) {
+                            script {
+                                def exitCode = params.FAIL_ON_CVE ? '1' : '0'
+                                sh """
+                                    docker run --rm \
+                                      -v "\$PWD":/src -v "${TRIVY_CACHE}":/root/.cache/trivy \
+                                      ${TRIVY_IMAGE} fs /src \
+                                      --scanners vuln,secret,misconfig \
+                                      --skip-dirs /src/.venv \
+                                      --format json --output /src/${REPORT_DIR}/trivy-fs.json
+
+                                    docker run --rm \
+                                      -v "\$PWD":/src -v "${TRIVY_CACHE}":/root/.cache/trivy \
+                                      ${TRIVY_IMAGE} fs /src \
+                                      --scanners vuln,secret,misconfig \
+                                      --skip-dirs /src/.venv \
+                                      --severity ${SEVERITY} --ignore-unfixed \
+                                      --exit-code ${exitCode}
+                                """
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Build image') {
+            steps {
+                dir(env.SERVICE_DIR) {
+                    sh '''
+                        docker build --pull \
+                          --label org.opencontainers.image.revision="${GIT_COMMIT:-unknown}" \
+                          -t "$IMAGE_NAME:$IMAGE_TAG" -t "$IMAGE_NAME:latest" .
+                    '''
+                }
+            }
+        }
+
+        stage('Image CVE scan (Trivy)') {
+            steps {
+                dir(env.SERVICE_DIR) {
+                    script {
+                        def exitCode = params.FAIL_ON_CVE ? '1' : '0'
+                        sh """
+                            docker run --rm \
+                              -v /var/run/docker.sock:/var/run/docker.sock \
+                              -v "\$PWD/${REPORT_DIR}":/reports -v "${TRIVY_CACHE}":/root/.cache/trivy \
+                              ${TRIVY_IMAGE} image ${IMAGE_NAME}:${IMAGE_TAG} \
+                              --scanners vuln,secret \
+                              --format json --output /reports/trivy-image.json
+
+                            docker run --rm \
+                              -v /var/run/docker.sock:/var/run/docker.sock \
+                              -v "${TRIVY_CACHE}":/root/.cache/trivy \
+                              ${TRIVY_IMAGE} image ${IMAGE_NAME}:${IMAGE_TAG} \
+                              --scanners vuln,secret \
+                              --severity ${SEVERITY} --ignore-unfixed \
+                              --exit-code ${exitCode}
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Push image') {
+            when {
+                allOf {
+                    expression { params.PUSH_IMAGE }
+                    expression { params.REGISTRY?.trim() }
+                }
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker-registry-creds',
+                                                  usernameVariable: 'REG_USER',
+                                                  passwordVariable: 'REG_PASS')]) {
+                    sh '''
+                        REGISTRY_HOST="${REGISTRY%%/*}"
+                        echo "$REG_PASS" | docker login "$REGISTRY_HOST" -u "$REG_USER" --password-stdin
+                        for tag in "$IMAGE_TAG" latest; do
+                          docker tag "$IMAGE_NAME:$IMAGE_TAG" "$REGISTRY/$IMAGE_NAME:$tag"
+                          docker push "$REGISTRY/$IMAGE_NAME:$tag"
+                        done
+                        docker logout "$REGISTRY_HOST"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: "${SERVICE_DIR}/${REPORT_DIR}/*.json", allowEmptyArchive: true
+            sh 'docker image rm "$IMAGE_NAME:$IMAGE_TAG" "$IMAGE_NAME:latest" >/dev/null 2>&1 || true'
+        }
+        success {
+            echo "Built and scanned ${IMAGE_NAME}:${IMAGE_TAG}"
+        }
+        failure {
+            echo 'Pipeline failed: check the scan reports archived with this build.'
+        }
+    }
+}
