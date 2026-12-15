@@ -19,3 +19,7 @@ def generate_reset_token() -> str:
 def hash_token(token: str) -> str:
     """Reset tokens are stored hashed so a DB leak doesn't expose usable tokens."""
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+# Verified against when the email is unknown, so login takes the same time either way.
+DUMMY_PASSWORD_HASH = hash_password("veronica-dummy-password")

@@ -42,7 +42,7 @@ The build fails on HIGH/CRITICAL findings that have a fix available (turn this o
 | --- | --- |
 | `mongodb.uri` | MongoDB connection string |
 | `mongodb.username` / `password` / `auth_source` | Database credentials (leave `username` empty for no auth) |
-| `mongodb.database` | Database name |
+| `mongodb.database` | Database name. All Veronica services share one database, `veronica`, and keep prefixed collections: this service uses `veronica_users` and `veronica_password_resets` |
 | `password_reset.token_ttl_minutes` | How long a reset token is valid |
 | `password_reset.return_token_in_response` | Dev only: return the reset token from `/users/password/forgot`, since no email sender exists yet. Set to `false` in production. |
 
@@ -50,13 +50,17 @@ The build fails on HIGH/CRITICAL findings that have a fix available (turn this o
 
 | Method | Path | Description |
 | --- | --- | --- |
+| GET | `/users` | List with `search`, `role`, `is_active`, `skip`, `limit`; returns `{items, total}` (internal, for the admin service) |
 | POST | `/users` | Create a user (409 if email or username is taken) |
 | GET | `/users/{id}` | Get a user |
-| PATCH | `/users/{id}` | Update `email`, `username`, `full_name`, `is_active` |
+| PATCH | `/users/{id}` | Update `email`, `username`, `full_name`, `is_active`, `role` (`user` or `admin`) |
 | DELETE | `/users/{id}` | Delete a user and their reset tokens |
+| POST | `/users/authenticate` | Internal, for the API gateway: check email and password, return the user (401 on any failure) |
 | POST | `/users/password/forgot` | Issue a reset token. Same response whether or not the email exists |
 | POST | `/users/password/reset` | Set a new password with a token (single use, expires) |
 | GET | `/health` | Liveness check, pings MongoDB |
+
+Users have a `role` (`user` by default). Create the first admin with `python scripts/set_role.py you@example.com admin`. This service has no auth of its own: only the API gateway should be able to reach it.
 
 ## Layout
 

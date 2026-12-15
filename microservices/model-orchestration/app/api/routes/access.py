@@ -19,6 +19,15 @@ async def grant_access(
     return await service.grant(admin, model_config_id, payload)
 
 
+@router.get("/models/{model_config_id}/access", response_model=list[AccessGrant])
+async def list_grants(
+    model_config_id: str,
+    _: CurrentUser = Depends(require_admin),
+    service: AccessService = Depends(get_access_service),
+):
+    return await service.list_grants(model_config_id)
+
+
 @router.get("/users/{user_id}/models", response_model=list[AccessibleModel])
 async def list_user_models(
     user_id: str,
@@ -36,3 +45,13 @@ async def revoke_access(
     service: AccessService = Depends(get_access_service),
 ):
     await service.revoke(model_config_id, user_id)
+
+
+@router.delete("/users/{user_id}/access", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_all_access(
+    user_id: str,
+    _: CurrentUser = Depends(require_admin),
+    service: AccessService = Depends(get_access_service),
+):
+    """Remove every grant of a user (used when the account is deleted)."""
+    await service.revoke_all(user_id)

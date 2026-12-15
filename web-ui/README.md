@@ -1,35 +1,49 @@
 # Veronica web UI
 
-Frontend for Veronica, a self-hosted coding assistant. It's built with React, Vite, React Router and Lucide icons. Everything runs in the browser, and there's no backend yet.
+Frontend for Veronica, a self-hosted coding assistant. It's built with React, Vite, React Router and Lucide icons. It talks only to the **API gateway** (`microservices/api-gateway`), which handles login and forwards chat and model requests.
 
 ## Run it
+
+1. Start MongoDB, and Ollama if you want a local model (`ollama serve`).
+2. Start the three services from `microservices/` (users :8001, model-orchestration :8002, api-gateway :8000). See `microservices/api-gateway/README.md` for the config.
+3. Register the local Ollama model once: `python microservices/scripts/seed_local_ollama.py --model-id <a model from "ollama list">`.
+4. Start the UI:
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # production build in dist/
-npm run preview  # serve the production build
 ```
 
-Log in with the demo account `demo@veronica.dev` / `veronica123`, or create an account. Accounts, chats, the selected model and MCP servers are kept in `localStorage`. Authentication is frontend-only and stores passwords in plain text, so don't use real passwords.
+The gateway URL defaults to `http://localhost:8000`; override it with `VITE_API_URL` (see `.env.example`). The gateway must list the UI's origin in `app.cors_origins`.
+
+## What lives where
+
+- **Server:** accounts, passwords, model configurations and which user may use which model.
+- **Server:** also each user's chat history (conversations service, MongoDB). Chats load when you log in and are saved after each response finishes. If saving fails, a notice appears in the chat header and it retries.
+- **Browser (`localStorage`, `veronica.*` keys):** the login session (access and refresh token), the selected model and the dummy MCP servers. Chats saved in the browser by earlier versions are not imported. Tokens in `localStorage` can be read by any script on the page, so keep the app free of third-party scripts.
+
+## Admin panel
+
+Admins open `http://localhost:5173/admin` directly. It is not linked from the chat app, and other users are redirected to `/`. It has a dashboard, user management (add, edit, deactivate, delete, per-user model access), model management (add, edit, test, per-model access) and a providers page. It needs the admin service running (`microservices/admin`). Deleting a user also deletes their saved chats; admins can't read anyone's chats. API keys can't be entered or viewed there: a model only picks the name of a server-side environment variable.
 
 ## Streaming
 
-`src/services/chatService.js` streams replies with `fetch` and `ReadableStream`. It reads OpenAI-compatible server-sent events (`data: {"choices":[{"delta":{"content":"…"}}]}` ending with `data: [DONE]`), which is the format vLLM's `/v1/chat/completions` endpoint uses.
+`src/services/chatService.js` posts to `/api/v1/chat/completions` and reads the Server-Sent Events: `content_delta` events carry text, `message_end` ends the stream, `error` reports a failure. Aborting the request (the Stop button) closes the connection, which also stops the model on the server.
 
-- Set `VITE_API_URL` (see `.env.example`) to point at a real backend.
-- If `VITE_API_URL` is empty or the backend can't be reached, the app uses `src/services/mockStreamApi.js`. The mock returns a real `Response` with a streamed body, so it goes through the same parsing code.
-- The client has no timers. Chunks are rendered as they arrive, and chunks that land in the same animation frame are batched into one render. Only the mock paces its output (`MOCK_TOKEN_INTERVAL_MS`) to act like a model producing tokens.
-- Send a message containing "simulate error" to see how errors are shown.
+- `src/services/apiClient.js` adds the access token to every request and, on a 401, renews it once with the refresh token and retries. If the refresh token is rejected too, the user is sent back to the login page.
+- The model list comes from `GET /api/v1/models`, so users only see models an admin granted them.
+- The client has no timers. Chunks are rendered as they arrive, and chunks that land in the same animation frame are batched into one render.
+- There is no mock fallback: if the server is down, the UI says so.
 
 ## Layout
 
 ```
 src/
-  pages/        Login, Signup, Chat, Settings
+  pages/        Login, Signup, Chat, Settings, admin/ (admin panel)
   components/   auth/, layout/ (sidebar, history), chat/, mcp/, common/
   context/      AuthContext, ChatContext (chats + streaming), McpContext
-  services/     auth, storage, chat streaming, mock stream, mock data, syntax languages
+  services/     api client, auth, models, chat streaming, storage, mock data (MCP, suggestions), syntax languages
   hooks/        auto-scroll, copy, click-outside
   styles/       tokens.css (palette and type) plus one stylesheet per area
 ```

@@ -2,15 +2,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from './AuthContext';
 import { streamChat } from '../services/chatService';
 import { readJSON, writeJSON, createId } from '../services/storage';
-import { DEFAULT_MODEL_ID, getModel } from '../services/mockData';
+import {
+  deleteAllConversations,
+  deleteConversation,
+  listConversations,
+  saveConversation,
+} from '../services/conversationService';
+import { fetchModels, NO_MODEL } from '../services/modelService';
 
 const ChatContext = createContext(null);
 
 const SYSTEM_PROMPT = 'You are Veronica, a concise and precise coding assistant.';
 
-function loadChats(userId) {
-  const chats = readJSON(`chats.${userId}`, []);
-  // A reload in the middle of a response leaves it unfinished; mark it stopped.
+// A reload in the middle of a response leaves it unfinished; mark it stopped.
+function markInterrupted(chats) {
   return chats.map((chat) => ({
     ...chat,
     messages: chat.messages.map((m) =>
@@ -35,19 +40,96 @@ function toApiMessages(messages) {
 
 export function ChatProvider({ children }) {
   const { user } = useAuth();
-  const [chats, setChats] = useState(() => (user ? loadChats(user.id) : []));
-  const [selectedModelId, setSelectedModelId] = useState(() => readJSON('model', DEFAULT_MODEL_ID));
+  const [chats, setChats] = useState([]);
+  const [chatsState, setChatsState] = useState({ status: 'loading', error: null });
+  const [syncError, setSyncError] = useState(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const chatsRef = useRef(chats);
+  chatsRef.current = chats;
+  // chat id -> the updatedAt last stored on the server. Saves run one at a time, in order.
+  const savedRef = useRef(new Map());
+  const saveQueueRef = useRef(Promise.resolve());
+  const [selectedModelId, setSelectedModelId] = useState(() => readJSON('model', null));
+  const [models, setModels] = useState([]);
+  const [modelsState, setModelsState] = useState({ status: 'loading', error: null });
   const [activeStream, setActiveStream] = useState(null);
   const abortRef = useRef(null);
 
+  // Load this user's saved conversations from the server.
   useEffect(() => {
-    // Writing on every streamed chunk is wasteful; save once the response settles.
-    if (user && !activeStream) writeJSON(`chats.${user.id}`, chats);
-  }, [user, chats, activeStream]);
+    if (!user) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const saved = markInterrupted(await listConversations());
+        if (cancelled) return;
+        saved.forEach((chat) => savedRef.current.set(chat.id, chat.updatedAt));
+        // A chat started while this was loading is kept; the server copy loses on a clash.
+        setChats((local) => [...local, ...saved.filter((c) => !local.some((l) => l.id === c.id))]);
+        setChatsState({ status: 'ready', error: null });
+      } catch (error) {
+        if (!cancelled) setChatsState({ status: 'error', error: error.message });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // Save changed chats once no response is streaming (not on every streamed chunk).
+  useEffect(() => {
+    if (!user || activeStream || chatsState.status !== 'ready') return undefined;
+    const changed = chats.filter((c) => savedRef.current.get(c.id) !== c.updatedAt);
+    if (!changed.length) return undefined;
+
+    let retry = null;
+    changed.forEach(({ id }) => {
+      saveQueueRef.current = saveQueueRef.current.then(async () => {
+        const latest = chatsRef.current.find((c) => c.id === id);
+        if (!latest || savedRef.current.get(id) === latest.updatedAt) return;
+        try {
+          await saveConversation(latest);
+          savedRef.current.set(id, latest.updatedAt);
+          setSyncError(null);
+        } catch (error) {
+          if (error.status === 401) return; // signed out; the login page takes over
+          // Server or network trouble is retried; a refusal (e.g. the chat limit) would only repeat.
+          const transient = error.status === 0 || error.status >= 500;
+          setSyncError(`Couldn’t save your chats to the server (${error.message})${transient ? '. Retrying…' : '.'}`);
+          if (transient) retry ??= setTimeout(() => setRetryTick((n) => n + 1), 5000);
+        }
+      });
+    });
+    return () => clearTimeout(retry);
+  }, [user, chats, activeStream, chatsState.status, retryTick]);
 
   useEffect(() => {
-    writeJSON('model', selectedModelId);
+    if (selectedModelId) writeJSON('model', selectedModelId);
   }, [selectedModelId]);
+
+  const loadModels = useCallback(async () => {
+    setModelsState({ status: 'loading', error: null });
+    try {
+      setModels(await fetchModels());
+      setModelsState({ status: 'ready', error: null });
+    } catch (error) {
+      setModelsState({ status: 'error', error: error.message });
+    }
+  }, []);
+
+  useEffect(() => {
+    loadModels();
+  }, [loadModels]);
+
+  useEffect(() => {
+    if (selectedModelId) writeJSON('model', selectedModelId);
+  }, [selectedModelId]);
+
+  // The saved choice may have been revoked or never made: fall back to the user's default model.
+  const selectedModel = useMemo(
+    () => models.find((m) => m.id === selectedModelId) ?? models.find((m) => m.isDefault) ?? models[0] ?? NO_MODEL,
+    [models, selectedModelId],
+  );
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -82,9 +164,16 @@ export function ChatProvider({ children }) {
       };
 
       try {
+        if (!model.id) {
+          throw new Error(
+            modelsState.status === 'error'
+              ? `Couldn’t load your models: ${modelsState.error}`
+              : 'No model is available to your account yet. Ask an admin to grant you access to one.',
+          );
+        }
         const { source } = await streamChat({
           messages: toApiMessages(history),
-          model: model.modelId,
+          model: model.id,
           signal: controller.signal,
           onChunk: (text) => {
             if (!pending && frame === null) {
@@ -114,7 +203,7 @@ export function ChatProvider({ children }) {
         setActiveStream(null);
       }
     },
-    [updateMessage],
+    [updateMessage, modelsState],
   );
 
   const sendMessage = useCallback(
@@ -122,7 +211,7 @@ export function ChatProvider({ children }) {
       const content = text.trim();
       if (!content || activeStream) return null;
 
-      const model = getModel(selectedModelId);
+      const model = selectedModel;
       const now = Date.now();
       const userMessage = { id: createId('msg'), role: 'user', content, createdAt: now };
       const assistantMessage = {
@@ -131,6 +220,8 @@ export function ChatProvider({ children }) {
         content: '',
         status: 'pending',
         modelId: model.id,
+        modelName: model.name,
+        modelRef: model.modelId,
         createdAt: now,
       };
 
@@ -149,7 +240,7 @@ export function ChatProvider({ children }) {
       runAssistant(id, assistantMessage.id, history, model);
       return id;
     },
-    [activeStream, chats, runAssistant, selectedModelId],
+    [activeStream, chats, runAssistant, selectedModel],
   );
 
   const retry = useCallback(
@@ -159,11 +250,18 @@ export function ChatProvider({ children }) {
       const index = chat?.messages.findIndex((m) => m.id === messageId) ?? -1;
       if (index < 0) return;
 
-      const model = getModel(selectedModelId);
-      updateMessage(chatId, messageId, () => ({ content: '', status: 'pending', error: undefined, modelId: model.id }));
+      const model = selectedModel;
+      updateMessage(chatId, messageId, () => ({
+        content: '',
+        status: 'pending',
+        error: undefined,
+        modelId: model.id,
+        modelName: model.name,
+        modelRef: model.modelId,
+      }));
       runAssistant(chatId, messageId, chat.messages.slice(0, index), model);
     },
-    [activeStream, chats, runAssistant, selectedModelId, updateMessage],
+    [activeStream, chats, runAssistant, selectedModel, updateMessage],
   );
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
@@ -172,6 +270,9 @@ export function ChatProvider({ children }) {
     (chatId) => {
       if (activeStream?.chatId === chatId) abortRef.current?.abort();
       setChats((prev) => prev.filter((c) => c.id !== chatId));
+      if (savedRef.current.delete(chatId)) {
+        deleteConversation(chatId).catch((error) => setSyncError(`Couldn’t delete the chat on the server (${error.message}).`));
+      }
     },
     [activeStream],
   );
@@ -179,13 +280,20 @@ export function ChatProvider({ children }) {
   const clearChats = useCallback(() => {
     abortRef.current?.abort();
     setChats([]);
+    savedRef.current.clear();
+    deleteAllConversations().catch((error) => setSyncError(`Couldn’t delete your chats on the server (${error.message}).`));
   }, []);
 
   const value = useMemo(
     () => ({
       chats,
+      chatsState,
+      syncError,
       activeStream,
-      selectedModel: getModel(selectedModelId),
+      selectedModel,
+      models,
+      modelsState,
+      reloadModels: loadModels,
       setSelectedModelId,
       sendMessage,
       retry,
@@ -193,7 +301,7 @@ export function ChatProvider({ children }) {
       deleteChat,
       clearChats,
     }),
-    [chats, activeStream, selectedModelId, sendMessage, retry, stop, deleteChat, clearChats],
+    [chats, chatsState, syncError, activeStream, selectedModel, models, modelsState, loadModels, sendMessage, retry, stop, deleteChat, clearChats],
   );
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

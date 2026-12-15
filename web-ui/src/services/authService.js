@@ -1,54 +1,63 @@
-// Frontend-only authentication for the prototype. Passwords are stored in
-// localStorage in plain text, so this must be replaced before any real use.
-import { readJSON, writeJSON, removeKey, createId } from './storage';
+// Account calls go through the API gateway. Passwords are never stored in the browser.
+import { apiJson, clearSession, getSession, setSession } from './apiClient';
 
-export const DEMO_ACCOUNT = {
-  name: 'Demo User',
-  email: 'demo@veronica.dev',
-  password: 'veronica123',
-};
-
-function getUsers() {
-  const users = readJSON('users', null);
-  if (users) return users;
-  const seeded = [{ id: 'user_demo', ...DEMO_ACCOUNT }];
-  writeJSON('users', seeded);
-  return seeded;
-}
-
-function toPublicUser({ id, name, email }) {
-  return { id, name, email };
+function toUser(apiUser) {
+  return {
+    id: apiUser.id,
+    name: apiUser.full_name || apiUser.username,
+    username: apiUser.username,
+    email: apiUser.email,
+    role: apiUser.role,
+  };
 }
 
 export function getSessionUser() {
-  const session = readJSON('session', null);
-  if (!session) return null;
-  const user = getUsers().find((u) => u.id === session.userId);
-  return user ? toPublicUser(user) : null;
+  return getSession()?.user ?? null;
 }
 
-export function login(email, password) {
-  const normalized = email.trim().toLowerCase();
-  const user = getUsers().find((u) => u.email.toLowerCase() === normalized);
-  if (!user || user.password !== password) {
-    throw new Error('That email and password don’t match an account.');
-  }
-  writeJSON('session', { userId: user.id, createdAt: Date.now() });
-  return toPublicUser(user);
+export async function login(email, password) {
+  const data = await apiJson('/api/v1/auth/login', {
+    method: 'POST',
+    auth: false,
+    body: { email: email.trim().toLowerCase(), password },
+  });
+  const user = toUser(data.user);
+  setSession({ accessToken: data.access_token, refreshToken: data.refresh_token, user });
+  return user;
 }
 
-export function signup({ name, email, password }) {
-  const users = getUsers();
+// The API wants a unique username; the form only asks for a name, so one is derived from the email.
+function usernameFrom(email, suffix = '') {
+  const base = email.split('@')[0].replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24).padEnd(3, '0');
+  return `${base}${suffix}`;
+}
+
+export async function signup({ name, email, password }) {
   const normalized = email.trim().toLowerCase();
-  if (users.some((u) => u.email.toLowerCase() === normalized)) {
-    throw new Error('An account with this email already exists. Log in instead.');
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await apiJson('/api/v1/auth/register', {
+        method: 'POST',
+        auth: false,
+        body: {
+          email: normalized,
+          username: usernameFrom(normalized, attempt ? Math.random().toString(36).slice(2, 6) : ''),
+          full_name: name.trim(),
+          password,
+        },
+      });
+      break;
+    } catch (error) {
+      const usernameTaken = error.status === 409 && /username/i.test(error.message);
+      if (!usernameTaken || attempt >= 3) {
+        if (error.status === 409) throw new Error('An account with this email already exists. Log in instead.');
+        throw error;
+      }
+    }
   }
-  const user = { id: createId('user'), name: name.trim(), email: normalized, password };
-  writeJSON('users', [...users, user]);
-  writeJSON('session', { userId: user.id, createdAt: Date.now() });
-  return toPublicUser(user);
+  return login(normalized, password);
 }
 
 export function logout() {
-  removeKey('session');
+  clearSession();
 }

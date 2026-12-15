@@ -40,12 +40,18 @@ class AccessRepository:
     async def list_for_user(self, user_id: str) -> list[AccessGrant]:
         return [_to_grant(doc) async for doc in self.collection.find({"user_id": user_id})]
 
+    async def list_for_model(self, model_config_id: str) -> list[AccessGrant]:
+        return [_to_grant(doc) async for doc in self.collection.find({"model_config_id": model_config_id})]
+
     async def clear_default(self, user_id: str) -> None:
         await self.collection.update_many({"user_id": user_id, "is_default": True}, {"$set": {"is_default": False}})
 
     async def delete(self, user_id: str, model_config_id: str) -> bool:
         result = await self.collection.delete_one({"user_id": user_id, "model_config_id": model_config_id})
         return bool(result.deleted_count)
+
+    async def delete_for_user(self, user_id: str) -> None:
+        await self.collection.delete_many({"user_id": user_id})
 
     async def delete_for_model(self, model_config_id: str) -> None:
         await self.collection.delete_many({"model_config_id": model_config_id})

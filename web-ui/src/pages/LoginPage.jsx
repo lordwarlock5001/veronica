@@ -4,7 +4,6 @@ import AuthLayout from '../components/auth/AuthLayout';
 import FormField from '../components/auth/FormField';
 import Button from '../components/common/Button';
 import { useAuth } from '../context/AuthContext';
-import { DEMO_ACCOUNT } from '../services/authService';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -13,6 +12,7 @@ export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const update = (field) => (e) => {
     setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -20,7 +20,7 @@ export default function LoginPage() {
     setFormError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const next = {};
     if (!form.email.trim()) next.email = 'Enter your email.';
@@ -28,11 +28,13 @@ export default function LoginPage() {
     setErrors(next);
     if (Object.keys(next).length) return;
 
+    setSubmitting(true);
     try {
-      login(form.email, form.password);
+      await login(form.email, form.password);
       navigate(location.state?.from ?? '/', { replace: true });
     } catch (err) {
       setFormError(err.message);
+      setSubmitting(false);
     }
   };
 
@@ -54,27 +56,11 @@ export default function LoginPage() {
             {formError}
           </p>
         )}
-        <Button type="submit" block size="lg">
-          Log in
+        <Button type="submit" block size="lg" disabled={submitting}>
+          {submitting ? 'Logging in…' : 'Log in'}
         </Button>
       </form>
 
-      <div className="auth__demo">
-        <p>
-          Demo account: <code>{DEMO_ACCOUNT.email}</code> with password <code>{DEMO_ACCOUNT.password}</code>
-        </p>
-        <button
-          type="button"
-          className="link-btn"
-          onClick={() => {
-            setForm({ email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.password });
-            setErrors({});
-            setFormError('');
-          }}
-        >
-          Fill in demo account
-        </button>
-      </div>
     </AuthLayout>
   );
 }

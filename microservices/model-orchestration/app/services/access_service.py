@@ -43,9 +43,16 @@ class AccessService:
             data.user_id, model_config_id, list(data.permissions), data.is_default, granted_by=admin.id
         )
 
+    async def list_grants(self, model_config_id: str) -> list[AccessGrant]:
+        await self._get_model(model_config_id)
+        return await self.access.list_for_model(model_config_id)
+
     async def revoke(self, model_config_id: str, user_id: str) -> None:
         if not await self.access.delete(user_id, model_config_id):
             raise OrchestrationError(ErrorCode.MODEL_NOT_FOUND, "Access grant not found.")
+
+    async def revoke_all(self, user_id: str) -> None:
+        await self.access.delete_for_user(user_id)
 
     async def list_user_models(self, requester: CurrentUser, user_id: str) -> list[AccessibleModel]:
         if requester.id != user_id and not requester.is_admin:

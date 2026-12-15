@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.dependencies import get_model_factory
-from app.api.routes import access, chat, models
+from app.api.routes import access, chat, models, providers
 from app.core.config import get_settings
 from app.core.exceptions import ErrorCode, OrchestrationError
 from app.core.logging import setup_logging
@@ -99,6 +99,7 @@ def create_app() -> FastAPI:
     app.include_router(models.router)
     app.include_router(access.router)
     app.include_router(chat.router)
+    app.include_router(providers.router)
 
     @app.get("/health", tags=["health"])
     async def health():

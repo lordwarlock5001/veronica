@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Early development. Only the frontend (`web-ui/`) exists so far. The infrastructure parts (Terraform, Ansible, Ollama, vLLM, MCP) are still planned, as described in `README` (no file extension). There are no tests or lint config yet.
+Early development. The frontend (`web-ui/`) and three microservices (`microservices/`) exist. The infrastructure parts (Terraform, Ansible, Ollama, vLLM, MCP) are still planned, as described in `README` (no file extension). There are no tests or lint config yet.
 
 ## Web UI (`web-ui/`)
 
@@ -16,14 +16,23 @@ npm run dev      # http://localhost:5173
 npm run build    # also the quickest way to catch import or syntax errors
 ```
 
-Demo login: `demo@veronica.dev` / `veronica123`. Everything is frontend-only and kept in `localStorage` under `veronica.*` keys (auth, chats per user, selected model, MCP servers).
+Needs the microservices running (see `microservices/api-gateway/README.md`). Login, accounts and models come from the API gateway. Chats are saved on the server through `services/conversationService.js` (`ChatContext` loads them at login and saves a chat once its response finishes). `localStorage` (`veronica.*` keys) holds only the session tokens, the selected model and MCP servers.
 
 Architecture:
 - `context/ChatContext.jsx` owns the chat state and the streaming lifecycle: send, retry, stop (AbortController), and batching chunks per animation frame. Chats are saved only when no stream is active. `ChatProvider` is keyed by user id in `ProtectedRoute`, so its state resets when a different user logs in.
-- `services/chatService.js` talks to an **OpenAI-compatible SSE endpoint** (`VITE_API_URL` + `/v1/chat/completions`, the format vLLM serves). If no URL is set or the fetch fails, it uses `services/mockStreamApi.js`, which returns a real streamed `Response`. Keep the client free of artificial delays; only the mock may pace output.
+- `services/apiClient.js` is the only code that calls the backend: it attaches the JWT and refreshes it once on a 401. `services/chatService.js` streams `/api/v1/chat/completions` from the gateway (SSE events `content_delta`, `message_end`, `error`). There is no mock fallback. Keep the client free of artificial delays.
+- The admin panel is at `/admin` (`pages/admin/`, `components/admin/`, `services/adminService.js`). Nothing in the chat app links to it, and `AdminRoute` sends non-admins back to `/`. The server enforces admin-only access regardless.
 - Markdown goes through `react-markdown` + `remark-gfm`. Code blocks are rendered from the `pre` override in `MarkdownRenderer.jsx` using Prism-light. New languages must be registered in `services/syntaxLanguages.js`. Token colors live in `styles/markdown.css` (`useInlineStyles={false}`).
 - Styling: the design tokens in `styles/tokens.css` define the palette and type scale, so use those variables rather than new hex values (brand palette #37353E / #44444E / #715A5A / #D3DAD9, dark mode only). There's one stylesheet per area, all imported from `styles/index.css`. Classes use BEM-style names (`block__element--modifier`).
-- Model options and MCP servers are dummy data in `services/mockData.js`.
+- The model list comes from `GET /api/v1/models` (`services/modelService.js`). MCP servers and the welcome suggestions are still dummy data in `services/mockData.js`.
+
+## Microservices (`microservices/`)
+
+FastAPI services, each with its own `config.json` (gitignored), `Dockerfile` and README: `api-gateway` (:8000), `users` (:8001), `model-orchestration` (:8002), `admin` (:8003, the admin panel's API, reached only through the gateway), `conversations` (:8004, each user's saved chats). The gateway is the only service the UI talks to. It issues and verifies JWTs, applies role checks, and proxies to the others, so its `auth` settings must match model-orchestration's. Run `pytest` from a service directory (the gateway's tests need no external services).
+
+MongoDB: one database, `veronica`, shared by the services, with prefixed collections: `veronica_users`, `veronica_password_resets` (users) and `veronica_models`, `veronica_model_access` (model-orchestration), `veronica_conversations` (conversations). Each service touches only its own collections.
+
+Provider API keys live only in environment variables of the model-orchestration server. MongoDB, the admin API and the admin UI never hold or show a key; a model stores just the variable's name.
 
 ## What Veronica is
 

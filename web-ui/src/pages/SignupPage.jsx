@@ -22,6 +22,7 @@ export default function SignupPage() {
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const update = (field) => (e) => {
     setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -29,24 +30,26 @@ export default function SignupPage() {
     setFormError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const next = validate(form);
     setErrors(next);
     if (Object.keys(next).length) return;
 
+    setSubmitting(true);
     try {
-      signup({ name: form.name, email: form.email, password: form.password });
+      await signup({ name: form.name, email: form.email, password: form.password });
       navigate('/', { replace: true });
     } catch (err) {
       setFormError(err.message);
+      setSubmitting(false);
     }
   };
 
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Your chats and settings are saved in this browser."
+      subtitle="Your account and chats are saved on the Veronica server."
       footer={
         <>
           Already have an account? <Link to="/login">Log in</Link>
@@ -63,8 +66,8 @@ export default function SignupPage() {
             {formError}
           </p>
         )}
-        <Button type="submit" block size="lg">
-          Create account
+        <Button type="submit" block size="lg" disabled={submitting}>
+          {submitting ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
     </AuthLayout>

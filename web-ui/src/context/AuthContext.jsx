@@ -1,17 +1,21 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as authService from '../services/authService';
+import { onSessionExpired } from '../services/apiClient';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => authService.getSessionUser());
 
-  const login = useCallback((email, password) => {
-    setUser(authService.login(email, password));
+  // The refresh token was rejected (expired, or the account was deactivated): back to the login page.
+  useEffect(() => onSessionExpired(() => setUser(null)), []);
+
+  const login = useCallback(async (email, password) => {
+    setUser(await authService.login(email, password));
   }, []);
 
-  const signup = useCallback((details) => {
-    setUser(authService.signup(details));
+  const signup = useCallback(async (details) => {
+    setUser(await authService.signup(details));
   }, []);
 
   const logout = useCallback(() => {

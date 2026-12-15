@@ -7,7 +7,7 @@ import uuid
 _config = {
     "mongodb": {
         "uri": os.getenv("MONGO_TEST_URI", "mongodb://127.0.0.1:27017"),
-        "database": f"veronica_models_test_{uuid.uuid4().hex[:8]}",
+        "database": f"veronica_test_{uuid.uuid4().hex[:8]}",
     },
     "auth": {"jwt_secret": "test-secret-that-is-at-least-32-characters-long"},
     "credentials": {"allowed_env_vars": ["TEST_PROVIDER_KEY"]},

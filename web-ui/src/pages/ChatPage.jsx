@@ -9,9 +9,11 @@ export default function ChatPage() {
   const { chatId } = useParams();
   const navigate = useNavigate();
   const { openSidebar } = useOutletContext();
-  const { chats, sendMessage, stop, activeStream, selectedModel } = useChats();
+  const { chats, chatsState, syncError, sendMessage, stop, activeStream, selectedModel } = useChats();
   const chat = chatId ? chats.find((c) => c.id === chatId) : null;
 
+  // After a reload the chat isn't known until the server has answered.
+  if (chatId && !chat && chatsState.status === 'loading') return <div className="chat" aria-busy="true" />;
   if (chatId && !chat) return <Navigate to="/" replace />;
 
   const handleSend = (text) => {
@@ -23,7 +25,7 @@ export default function ChatPage() {
 
   return (
     <div className="chat">
-      <ChatHeader title={chat?.title ?? 'New chat'} model={selectedModel} stream={stream} onMenu={openSidebar} />
+      <ChatHeader title={chat?.title ?? 'New chat'} model={selectedModel} stream={stream} onMenu={openSidebar} notice={syncError ?? (chatsState.status === 'error' ? `Couldn’t load your saved chats: ${chatsState.error}` : null)} />
       {chat ? <MessageList chat={chat} /> : <WelcomeScreen model={selectedModel} onPick={handleSend} />}
       <ChatInput onSend={handleSend} onStop={stop} isStreaming={Boolean(activeStream)} autoFocusKey={chatId ?? 'new'} />
     </div>

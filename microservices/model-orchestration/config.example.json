@@ -9,9 +9,9 @@
   "mongodb": {
     "uri": "mongodb://localhost:27017",
     "username": "veronica",
-    "password": "change-me",
+    "password": "veronica123",
     "auth_source": "admin",
-    "database": "veronica_models"
+    "database": "veronica"
   },
   "auth": {
     "jwt_secret": "replace-with-a-random-secret-of-at-least-32-chars",

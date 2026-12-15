@@ -30,7 +30,7 @@ docker run -p 8002:8002 -v "$(pwd)/config.json:/config/config.json:ro" \
 
 | Section | Key settings |
 | --- | --- |
-| `mongodb` | `uri`, `username`, `password`, `database` |
+| `mongodb` | `uri`, `username`, `password`, `database`. Shared database `veronica`; this service uses the collections `veronica_models` (model configurations) and `veronica_model_access` (per-user grants) |
 | `auth` | `jwt_secret` (32+ chars), `algorithms`, `issuer`, `audience`, `role_claim`, `admin_role` |
 | `credentials` | `allowed_env_vars`: the only environment variables a model may reference; `secret_cache_ttl_seconds` |
 | `inference` | `request_timeout_seconds` (non-streaming total), `stream_first_token_timeout_seconds`, `stream_idle_timeout_seconds`, `keepalive_interval_seconds`, `health_check_timeout_seconds`, `health_check_interval_seconds` (0 = no background checks) |
@@ -40,7 +40,7 @@ docker run -p 8002:8002 -v "$(pwd)/config.json:/config/config.json:ro" \
 
 Every endpoint expects `Authorization: Bearer <JWT>`, signed with `auth.jwt_secret`. The token needs `sub` (the user id) and `exp`. A user is an admin when the `role` claim is, or contains, `admin`.
 
-The users microservice does not issue tokens yet. Whatever becomes Veronica's login must issue tokens in this shape.
+The API gateway (`../api-gateway`) issues these tokens at login and forwards them here. Its `auth` settings must match this block. The web UI should call the gateway, not this service.
 
 ### Credentials
 
@@ -114,6 +114,9 @@ Other fields:
 | PUT | `/api/v1/models/{id}` | admin | Replace a configuration |
 | DELETE | `/api/v1/models/{id}` | admin | Delete a configuration and its grants |
 | POST | `/api/v1/models/{id}/test` | admin | Connectivity test; records `health` and `last_successful_health_check_at` |
+| GET | `/api/v1/models/{id}/access` | admin | List who has access |
+| DELETE | `/api/v1/users/{id}/access` | admin | Remove all of a user's grants (account deleted) |
+| GET | `/api/v1/providers` | admin | Provider connection schemas and which allowed credential env vars are set (names and true/false only) |
 | POST | `/api/v1/models/{id}/access` | admin | Grant (or update) access: `{user_id, permissions: ["chat","stream"], is_default}` |
 | GET | `/api/v1/users/{id}/models` | self or admin | Models the user can use |
 | DELETE | `/api/v1/models/{id}/access/{user_id}` | admin | Revoke access |

@@ -1,30 +1,3 @@
-export const MODELS = [
-  {
-    id: 'ollama-local',
-    label: 'Local – Ollama',
-    name: 'Qwen2.5 Coder 7B',
-    modelId: 'qwen2.5-coder:7b',
-    engine: 'Ollama',
-    environment: 'Local',
-    description: 'Runs on your machine. Good for quick experiments.',
-  },
-  {
-    id: 'vllm-prod',
-    label: 'Production – vLLM',
-    name: 'Qwen2.5 Coder 32B',
-    modelId: 'Qwen/Qwen2.5-Coder-32B-Instruct',
-    engine: 'vLLM',
-    environment: 'Production',
-    description: 'Served from an AWS GPU instance. Better for larger tasks.',
-  },
-];
-
-export const DEFAULT_MODEL_ID = MODELS[0].id;
-
-export function getModel(id) {
-  return MODELS.find((m) => m.id === id) ?? MODELS[0];
-}
-
 export const MCP_SERVERS = [
   {
     id: 'mcp_github',

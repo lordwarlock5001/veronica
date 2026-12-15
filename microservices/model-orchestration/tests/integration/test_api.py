@@ -160,3 +160,29 @@ async def test_unhealthy_provider_and_secret_rejection(client):
 async def test_cancel_unknown_stream(client):
     response = await client.post("/api/v1/chat/completions/req_missing/cancel", headers=ALICE)
     assert response.status_code == 404
+
+
+async def test_admin_lists_grants_and_providers(client):
+    model = {"id": "fake-grants", "name": "Fake Grants", "provider": "fake", "model_id": "fake-1", "connection": {}}
+    assert (await client.post("/api/v1/models", json=model, headers=ADMIN)).status_code == 201
+    await client.post("/api/v1/models/fake-grants/access", json={"user_id": "alice"}, headers=ADMIN)
+
+    assert (await client.get("/api/v1/models/fake-grants/access", headers=ALICE)).status_code == 403
+    grants = (await client.get("/api/v1/models/fake-grants/access", headers=ADMIN)).json()
+    assert [g["user_id"] for g in grants] == ["alice"]
+    assert (await client.get("/api/v1/models/nope/access", headers=ADMIN)).status_code == 404
+
+    assert (await client.get("/api/v1/providers", headers=ALICE)).status_code == 403
+    body = (await client.get("/api/v1/providers", headers=ADMIN)).json()
+    assert {"ollama", "vllm", "bedrock", "anthropic"} <= {p["provider"] for p in body["providers"]}
+    assert all("name" in v and "configured" in v and len(v) == 2 for v in body["credentials"]["env_vars"])
+    assert isinstance(body["credentials"]["aws_credential_chain"], bool)
+
+
+async def test_revoke_all_access_for_a_user(client):
+    model = {"id": "fake-revoke", "name": "Fake Revoke", "provider": "fake", "model_id": "fake-1", "connection": {}, "is_active": False}
+    await client.post("/api/v1/models", json=model, headers=ADMIN)
+    await client.post("/api/v1/models/fake-revoke/access", json={"user_id": "carol"}, headers=ADMIN)
+    assert (await client.delete("/api/v1/users/carol/access", headers=ALICE)).status_code == 403
+    assert (await client.delete("/api/v1/users/carol/access", headers=ADMIN)).status_code == 204
+    assert (await client.get("/api/v1/models/fake-revoke/access", headers=ADMIN)).json() == []

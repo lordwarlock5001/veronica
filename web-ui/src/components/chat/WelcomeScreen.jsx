@@ -15,7 +15,7 @@ export default function WelcomeScreen({ model, onPick }) {
           What are we building today, {firstName}?<span className="cursor" aria-hidden="true" />
         </h2>
         <p className="welcome__subtitle">
-          You’re talking to {model.name} on {model.engine} ({model.environment.toLowerCase()}). Ask a question, paste code, or start from one of these.
+          You’re talking to {model.name} ({model.environment.toLowerCase()}). Ask a question, paste code, or start from one of these.
         </p>
         <ul className="welcome__suggestions">
           {SUGGESTIONS.map((s, i) => {

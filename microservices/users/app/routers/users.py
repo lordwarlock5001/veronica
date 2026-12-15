@@ -1,16 +1,21 @@
-from fastapi import APIRouter, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.core.config import get_settings
 from app.schemas.user import (
+    AuthenticateRequest,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     MessageResponse,
     ResetPasswordRequest,
     UserCreate,
+    UserList,
     UserOut,
     UserUpdate,
 )
 from app.services.user_service import (
+    InvalidCredentialsError,
     InvalidResetTokenError,
     UserConflictError,
     UserNotFoundError,
@@ -23,12 +28,33 @@ service = UserService()
 NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
 
 
+@router.get("", response_model=UserList)
+async def list_users(
+    search: str | None = Query(default=None, max_length=100),
+    role: Literal["user", "admin"] | None = None,
+    is_active: bool | None = None,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    """Internal: used by the admin service."""
+    return await service.list_users(search, role, is_active, skip, limit)
+
+
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 async def create_user(payload: UserCreate):
     try:
         return await service.create_user(payload)
     except UserConflictError as err:
         raise HTTPException(status.HTTP_409_CONFLICT, str(err))
+
+
+@router.post("/authenticate", response_model=UserOut)
+async def authenticate(payload: AuthenticateRequest):
+    """Internal: used by the API gateway to log a user in. Never expose this service directly."""
+    try:
+        return await service.authenticate(payload.email, payload.password)
+    except InvalidCredentialsError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
 
 
 @router.get("/{user_id}", response_model=UserOut)

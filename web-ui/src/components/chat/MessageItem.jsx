@@ -4,7 +4,6 @@ import { LogoMark } from '../common/Logo';
 import MarkdownRenderer from './MarkdownRenderer';
 import TypingIndicator from './TypingIndicator';
 import { useCopy } from '../../hooks/useCopy';
-import { getModel } from '../../services/mockData';
 
 function UserMessage({ message }) {
   return (
@@ -16,7 +15,8 @@ function UserMessage({ message }) {
 
 function AssistantMessage({ message, onRetry, canRetry }) {
   const { copied, copy } = useCopy();
-  const model = getModel(message.modelId);
+  // The reply was written by the model stored on the message, which may no longer be in the list.
+  const model = { label: message.modelName ?? message.modelId ?? 'Model', modelId: message.modelRef ?? '' };
   const { status } = message;
   const isLive = status === 'pending' || status === 'streaming';
 
@@ -32,7 +32,7 @@ function AssistantMessage({ message, onRetry, canRetry }) {
         </div>
 
         {status === 'pending' ? (
-          <TypingIndicator label={`Waiting for ${model.modelId}`} />
+          <TypingIndicator label={`Waiting for ${model.modelId || model.label}`} />
         ) : (
           message.content && <MarkdownRenderer content={message.content} streaming={status === 'streaming'} />
         )}

@@ -1,0 +1,35 @@
+{
+  "app": {
+    "name": "veronica-api-gateway",
+    "host": "127.0.0.1",
+    "port": 8000,
+    "log_level": "INFO",
+    "cors_origins": ["http://localhost:5173"],
+    "max_body_bytes": 2097152
+  },
+  "auth": {
+    "jwt_secret": "replace-with-a-random-secret-of-at-least-32-chars",
+    "algorithms": ["HS256"],
+    "issuer": null,
+    "audience": null,
+    "role_claim": "role",
+    "admin_role": "admin",
+    "access_token_ttl_minutes": 30,
+    "refresh_token_ttl_days": 7
+  },
+  "services": {
+    "users_url": "http://127.0.0.1:8001",
+    "model_orchestration_url": "http://127.0.0.1:8002",
+    "admin_url": "http://127.0.0.1:8003",
+    "conversations_url": "http://127.0.0.1:8004",
+    "users_timeout_seconds": 10,
+    "connect_timeout_seconds": 5
+  },
+  "access": {
+    "default_model_ids": ["ollama-local"]
+  },
+  "rate_limit": {
+    "login_max_failures": 5,
+    "login_window_seconds": 900
+  }
+}

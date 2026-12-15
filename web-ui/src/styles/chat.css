@@ -623,3 +623,10 @@
     padding: 0 12px 12px;
   }
 }
+
+.chat-header__notice {
+  max-width: 34ch;
+  color: var(--color-warning);
+  font-size: var(--text-xs);
+  line-height: 1.3;
+}

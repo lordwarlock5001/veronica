@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from bson import ObjectId
@@ -32,6 +33,23 @@ class UserRepository:
     async def get_by_id(self, user_id: str) -> dict | None:
         oid = to_object_id(user_id)
         return await self.users.find_one({"_id": oid}) if oid else None
+
+    async def list(
+        self, search: str | None, role: str | None, is_active: bool | None, skip: int, limit: int
+    ) -> tuple[list[dict], int]:
+        query: dict = {}
+        if search:
+            pattern = {"$regex": re.escape(search.strip()), "$options": "i"}
+            query["$or"] = [{"email": pattern}, {"username": pattern}, {"full_name": pattern}]
+        if role == "admin":
+            query["role"] = "admin"
+        elif role == "user":
+            query["role"] = {"$ne": "admin"}  # accounts created before roles existed have no role
+        if is_active is not None:
+            query["is_active"] = is_active if not is_active else {"$ne": False}
+        total = await self.users.count_documents(query)
+        cursor = self.users.find(query).sort("created_at", -1).skip(skip).limit(limit)
+        return [doc async for doc in cursor], total
 
     async def get_by_email(self, email: str) -> dict | None:
         return await self.users.find_one({"email": email})

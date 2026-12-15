@@ -1,12 +1,19 @@
+import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
 from pymongo.errors import DuplicateKeyError
 
 from app.core.config import get_settings
-from app.core.security import generate_reset_token, hash_password, hash_token
+from app.core.security import (
+    DUMMY_PASSWORD_HASH,
+    generate_reset_token,
+    hash_password,
+    hash_token,
+    verify_password,
+)
 from app.repositories.user_repository import UserRepository
-from app.schemas.user import UserCreate, UserOut, UserUpdate
+from app.schemas.user import UserCreate, UserList, UserOut, UserUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +27,10 @@ class UserConflictError(Exception):
 
 
 class InvalidResetTokenError(Exception):
+    pass
+
+
+class InvalidCredentialsError(Exception):
     pass
 
 
@@ -39,6 +50,7 @@ def to_user_out(doc: dict) -> UserOut:
         username=doc["username"],
         full_name=doc.get("full_name"),
         is_active=doc.get("is_active", True),
+        role=doc.get("role", "user"),
         created_at=doc["created_at"],
         updated_at=doc["updated_at"],
     )
@@ -56,6 +68,7 @@ class UserService:
             "full_name": data.full_name,
             "password_hash": hash_password(data.password),
             "is_active": True,
+            "role": "user",  # promoted only through update_user (admin) or scripts/set_role.py
             "created_at": now,
             "updated_at": now,
         }
@@ -64,6 +77,22 @@ class UserService:
         except DuplicateKeyError as err:
             raise UserConflictError(f"A user with this {_duplicate_field(err)} already exists")
         return to_user_out(created)
+
+    async def authenticate(self, email: str, password: str) -> UserOut:
+        """Verify credentials. Every failure raises the same error, and a bcrypt check runs
+        even for unknown emails so response time doesn't reveal which emails exist."""
+        doc = await self.repo.get_by_email(email.lower())
+        hashed = doc["password_hash"] if doc else DUMMY_PASSWORD_HASH
+        ok = await asyncio.to_thread(verify_password, password, hashed)
+        if not doc or not ok or not doc.get("is_active", True):
+            raise InvalidCredentialsError
+        return to_user_out(doc)
+
+    async def list_users(
+        self, search: str | None, role: str | None, is_active: bool | None, skip: int, limit: int
+    ) -> UserList:
+        docs, total = await self.repo.list(search, role, is_active, skip, limit)
+        return UserList(items=[to_user_out(d) for d in docs], total=total)
 
     async def get_user(self, user_id: str) -> UserOut:
         doc = await self.repo.get_by_id(user_id)

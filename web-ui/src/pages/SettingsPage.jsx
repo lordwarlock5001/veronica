@@ -66,7 +66,7 @@ export default function SettingsPage() {
             <McpPanel />
           </SettingsSection>
 
-          <SettingsSection id="data" title="Data" description="Chats are stored in this browser only.">
+          <SettingsSection id="data" title="Data" description="Your chats are saved to your account on the Veronica server, so they follow you to other browsers. Only you can read them.">
             <div className="settings__row">
               <span>
                 {chats.length} {chats.length === 1 ? 'conversation' : 'conversations'} saved

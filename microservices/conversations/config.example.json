@@ -1,0 +1,27 @@
+{
+  "app": {
+    "name": "veronica-conversations",
+    "host": "127.0.0.1",
+    "port": 8004,
+    "log_level": "INFO"
+  },
+  "mongodb": {
+    "uri": "mongodb://localhost:27017",
+    "username": "veronica",
+    "password": "change-me",
+    "auth_source": "admin",
+    "database": "veronica"
+  },
+  "auth": {
+    "jwt_secret": "replace-with-the-same-secret-as-the-api-gateway",
+    "algorithms": ["HS256"],
+    "issuer": null,
+    "audience": null,
+    "role_claim": "role",
+    "admin_role": "admin"
+  },
+  "limits": {
+    "max_conversations_per_user": 500,
+    "max_messages_per_conversation": 1000
+  }
+}

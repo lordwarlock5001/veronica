@@ -4,8 +4,8 @@ from pymongo.asynchronous.database import AsyncDatabase
 from app.core.config import get_settings
 from app.core.singleton import SingletonMeta
 
-USERS_COLLECTION = "users"
-PASSWORD_RESETS_COLLECTION = "password_resets"
+USERS_COLLECTION = "veronica_users"
+PASSWORD_RESETS_COLLECTION = "veronica_password_resets"
 
 
 class MongoDB(metaclass=SingletonMeta):

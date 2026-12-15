@@ -4,8 +4,8 @@ from pymongo.asynchronous.database import AsyncDatabase
 from app.core.config import get_settings
 from app.core.singleton import SingletonMeta
 
-MODEL_CONFIGURATIONS = "model_configurations"
-USER_MODEL_ACCESS = "user_model_access"
+MODEL_CONFIGURATIONS = "veronica_models"
+USER_MODEL_ACCESS = "veronica_model_access"
 
 
 class MongoDB(metaclass=SingletonMeta):

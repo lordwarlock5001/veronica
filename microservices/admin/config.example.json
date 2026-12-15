@@ -1,0 +1,23 @@
+{
+  "app": {
+    "name": "veronica-admin",
+    "host": "127.0.0.1",
+    "port": 8003,
+    "log_level": "INFO"
+  },
+  "auth": {
+    "jwt_secret": "replace-with-the-same-secret-as-the-api-gateway",
+    "algorithms": ["HS256"],
+    "issuer": null,
+    "audience": null,
+    "role_claim": "role",
+    "admin_role": "admin"
+  },
+  "services": {
+    "users_url": "http://127.0.0.1:8001",
+    "model_orchestration_url": "http://127.0.0.1:8002",
+    "conversations_url": "http://127.0.0.1:8004",
+    "timeout_seconds": 20,
+    "connect_timeout_seconds": 5
+  }
+}
