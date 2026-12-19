@@ -10,6 +10,7 @@ def _accessible(config: ModelConfiguration, grant: AccessGrant | None) -> Access
     return AccessibleModel(
         id=config.id,
         name=config.name,
+        provider=config.provider,
         model_id=config.model_id,
         environment=config.environment,
         capabilities=config.capabilities,

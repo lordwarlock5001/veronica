@@ -12,7 +12,7 @@ router = APIRouter(prefix="/models", tags=["models"])
 
 async def _check_credential(upstreams: Upstreams, admin: CurrentUser, payload: ModelUpdate) -> None:
     """Keys live in the server's environment. A model may only name one of the variables the
-    model-orchestration service allows, and Bedrock takes no per-model credential at all."""
+    model-orchestration service allows."""
     catalog = await fetch_catalog(upstreams, admin)
     provider = next((p for p in catalog["providers"] if p["id"] == payload.provider), None)
     if provider is None:
@@ -23,7 +23,7 @@ async def _check_credential(upstreams: Upstreams, admin: CurrentUser, payload: M
         return
     if provider["credential"]["mode"] != "optional_env":
         raise AdminError(
-            "INVALID_CONFIGURATION", f"{provider['label']} does not take a credential. It uses the server's own AWS credentials.", 422
+            "INVALID_CONFIGURATION", f"{provider['label']} does not take a credential.", 422
         )
     allowed = {v["name"] for v in provider["credential"]["env_vars"]}
     if ref.name not in allowed:

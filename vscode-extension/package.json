@@ -1,0 +1,250 @@
+{
+  "name": "veronica-code",
+  "displayName": "Veronica Code",
+  "description": "An AI coding agent in VS Code that uses your Veronica models: reads and edits files, runs commands, with your approval.",
+  "version": "0.2.2",
+  "publisher": "veronica",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "veronica",
+          "title": "Veronica",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "veronica": [
+        {
+          "type": "webview",
+          "id": "veronica.chat",
+          "name": "Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "veronica.newChat",
+        "title": "New Chat",
+        "category": "Veronica",
+        "icon": "$(add)"
+      },
+      {
+        "command": "veronica.stop",
+        "title": "Stop",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.signOut",
+        "title": "Sign Out",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.explainSelection",
+        "title": "Explain Selection",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.fixSelection",
+        "title": "Fix Selection",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.debugFile",
+        "title": "Analyse and Debug This File",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.showOutput",
+        "title": "Show Command Output",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.attachSelection",
+        "title": "Send Selection to Veronica",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.attachFile",
+        "title": "Send File to Veronica",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.analyseProject",
+        "title": "Analyse Whole Project",
+        "category": "Veronica"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "veronica.newChat",
+          "when": "view == veronica.chat",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "veronica.attachSelection",
+          "when": "editorHasSelection",
+          "group": "veronica@1"
+        },
+        {
+          "command": "veronica.explainSelection",
+          "when": "editorHasSelection",
+          "group": "veronica@2"
+        },
+        {
+          "command": "veronica.fixSelection",
+          "when": "editorHasSelection",
+          "group": "veronica@3"
+        },
+        {
+          "command": "veronica.attachFile",
+          "when": "!editorHasSelection",
+          "group": "veronica@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "veronica.attachFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "veronica"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "veronica.attachFile",
+          "group": "veronica"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Veronica Code",
+      "properties": {
+        "veronica.gatewayUrl": {
+          "type": "string",
+          "default": "http://localhost:8000",
+          "description": "URL of the Veronica API gateway."
+        },
+        "veronica.model": {
+          "type": "string",
+          "default": "",
+          "description": "Id of the model configuration to chat with. Set by the model picker."
+        },
+        "veronica.maxSteps": {
+          "type": "integer",
+          "default": 15,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Most tool calls the agent may make for one message before it pauses."
+        },
+        "veronica.maxContextChars": {
+          "type": "integer",
+          "default": 24000,
+          "minimum": 4000,
+          "description": "Approximate size of the conversation sent to the model. Older messages are dropped beyond this. Keep it under the model's context window (about 3 characters per token)."
+        },
+        "veronica.commandTimeoutSeconds": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 5,
+          "description": "A command is stopped if it runs longer than this."
+        },
+        "veronica.autoApprove.edits": {
+          "type": "boolean",
+          "default": false,
+          "description": "Apply file edits without asking. Off by default. Protected files still can't be changed."
+        },
+        "veronica.commands.allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "git status",
+            "git diff",
+            "git diff *",
+            "git log *",
+            "ls",
+            "ls *",
+            "pwd"
+          ],
+          "markdownDescription": "Commands that run without asking. `*` matches anything. Only plain commands count: anything with `;`, `&&`, `|`, `>`, `$(...)` and similar is still asked about."
+        },
+        "veronica.commands.deny": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "sudo *",
+            "su *",
+            "rm -rf *",
+            "rm -fr *",
+            "git push*",
+            "git reset --hard*",
+            "git clean*",
+            "chmod -R*",
+            "chown -R*",
+            "mkfs*",
+            "dd *",
+            "shutdown*",
+            "reboot*",
+            "* | sh",
+            "* | bash",
+            "* | zsh",
+            "curl *| *",
+            "wget *| *",
+            ":(){*"
+          ],
+          "markdownDescription": "Commands that are never run and never offered for approval. `*` matches anything. Each part of a chained command is checked too."
+        },
+        "veronica.protectedFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/.env",
+            "**/.env.local",
+            "**/.env.*.local",
+            "**/.env.production",
+            "**/config.json",
+            ".git/**",
+            "**/*.pem",
+            "**/*.key",
+            "**/id_rsa*",
+            "**/id_ed25519*",
+            "**/.npmrc",
+            "**/.aws/**"
+          ],
+          "markdownDescription": "Files the agent can't read, search, list or change (glob patterns relative to the workspace)."
+        },
+        "veronica.maxAttachmentChars": {
+          "type": "integer",
+          "default": 12000,
+          "minimum": 1000,
+          "description": "Most characters of code attached to one message with Send to Veronica. A longer file is cut, and the agent can read the rest with read_file. Keep it well under the model's context window."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "npx @vscode/vsce package"
+  }
+}

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Early development. The frontend (`web-ui/`) and three microservices (`microservices/`) exist. The infrastructure parts (Terraform, Ansible, Ollama, vLLM, MCP) are still planned, as described in `README` (no file extension). There are no tests or lint config yet.
+Early development. The frontend (`web-ui/`), the microservices (`microservices/`) and the VS Code extension (`vscode-extension/`) exist. The infrastructure parts (Terraform, Ansible, Ollama, vLLM, MCP) are still planned, as described in `README` (no file extension). There are no tests or lint config yet.
 
 ## Web UI (`web-ui/`)
 
@@ -33,6 +33,10 @@ FastAPI services, each with its own `config.json` (gitignored), `Dockerfile` and
 MongoDB: one database, `veronica`, shared by the services, with prefixed collections: `veronica_users`, `veronica_password_resets` (users) and `veronica_models`, `veronica_model_access` (model-orchestration), `veronica_conversations` (conversations). Each service touches only its own collections.
 
 Provider API keys live only in environment variables of the model-orchestration server. MongoDB, the admin API and the admin UI never hold or show a key; a model stores just the variable's name.
+
+## VS Code extension (`vscode-extension/`)
+
+A Claude Code / Copilot-style agent in the sidebar that uses Veronica models through the API gateway (the only backend it calls). Plain JavaScript, no dependencies, no build: open the folder and press F5. `npm test` (from that folder) runs the tests. The chat API has no native tool calling, so the model requests tools with `<tool name="...">` tags (`src/parser.js`) and `src/agent.js` runs the loop. Permission rules live in `src/permissions.js` (deny list wins, protected files, workspace-only paths) and writes and commands ask for approval in the chat. See its README.
 
 ## What Veronica is
 

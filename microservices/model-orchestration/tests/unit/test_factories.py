@@ -4,7 +4,7 @@ import pytest
 
 from app.core.config import CredentialSettings, InferenceSettings
 from app.core.credentials import CredentialResolver
-from app.core.exceptions import ErrorCode, OrchestrationError
+from app.core.exceptions import ErrorCode, OrchestrationError, ProviderError
 from app.factories import BaseModelFactory, ModelFactory, default_registry
 from app.factories.anthropic_factory import AnthropicFactory
 from app.factories.bedrock_factory import BedrockFactory
@@ -101,3 +101,34 @@ async def test_model_factory_caches_until_configuration_changes():
     second = await cache.get(changed)
     assert second is not first
     await cache.close()
+
+
+async def test_bedrock_api_key_is_sent_as_a_bearer_token(monkeypatch):
+    monkeypatch.setenv("TEST_PROVIDER_KEY", "bedrock-api-key")
+    factory = BedrockFactory(CREDS, SETTINGS)
+    ref = {"type": "env", "name": "TEST_PROVIDER_KEY"}
+    await factory.config(make_config("bedrock", {"region": "us-east-1"}, credential_ref=ref))
+
+    class Sent(Exception):
+        pass
+
+    headers = {}
+
+    def capture(request, **_):  # runs after the factory's handler, and stops before the network
+        headers.update(request.headers)
+        raise Sent
+
+    client = factory.adapter.client
+    client.meta.events.register_last("before-send.bedrock-runtime", capture)
+    with pytest.raises(Sent):
+        client.converse(modelId="m", messages=[{"role": "user", "content": [{"text": "hi"}]}])
+    value = headers["Authorization"]
+    assert (value.decode() if isinstance(value, bytes) else value) == "Bearer bedrock-api-key"
+
+
+async def test_anthropic_without_any_api_key_is_an_authentication_error(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    with pytest.raises(ProviderError) as exc:
+        await AnthropicFactory(CREDS, SETTINGS).config(make_config("anthropic", {}))
+    assert exc.value.code == ErrorCode.AUTHENTICATION_FAILED

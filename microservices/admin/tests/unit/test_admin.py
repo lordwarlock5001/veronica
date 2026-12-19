@@ -24,7 +24,7 @@ async def test_overview(client):
 async def test_provider_catalog_hides_secret_values_and_describes_forms(client):
     r = await client.get(BASE + "/providers", headers=ADMIN)
     providers = {p["id"]: p for p in r.json()["providers"]}
-    assert providers["bedrock"]["credential"]["mode"] == "aws_chain" and providers["bedrock"]["credential"]["env_vars"] == []
+    assert providers["bedrock"]["credential"]["mode"] == "optional_env" and providers["bedrock"]["credential"]["env_vars"] == PROVIDERS_ENV
     assert providers["bedrock"]["connection_fields"][0] == {
         "name": "region", "label": "Region", "type": "string", "required": True, "default": None,
         "description": None, "pattern": "^[a-z]",
@@ -56,11 +56,11 @@ async def test_models_can_only_reference_allowed_env_vars(client):
     assert r.status_code == 422 and "sk-ant-123" not in r.text
 
 
-async def test_bedrock_takes_no_credential(client):
+async def test_bedrock_credential_is_optional_and_allowlisted(client):
     bedrock = {**MODEL, "provider": "bedrock", "connection": {"region": "us-east-1"}}
     assert (await client.post(BASE + "/models", json=bedrock, headers=ADMIN)).status_code == 201
-    r = await client.put(BASE + "/models/m9", json={**bedrock, "credential_ref": {"type": "env", "name": "ANTHROPIC_API_KEY"}}, headers=ADMIN)
-    assert r.status_code == 422 and "AWS credentials" in r.json()["error"]["message"]
+    r = await client.put(BASE + "/models/m9", json={**bedrock, "credential_ref": {"type": "env", "name": "NOT_ALLOWED"}}, headers=ADMIN)
+    assert r.status_code == 422 and "not an allowed environment variable" in r.json()["error"]["message"]
 
 
 async def test_unknown_provider_and_upstream_errors_are_reported(client):

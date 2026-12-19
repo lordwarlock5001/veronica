@@ -129,6 +129,7 @@ class AccessibleModel(BaseModel):
 
     id: str
     name: str
+    provider: str
     model_id: str
     environment: Environment
     capabilities: Capabilities

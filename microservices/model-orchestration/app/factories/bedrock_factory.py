@@ -1,6 +1,7 @@
 import json
 
 import boto3
+from botocore import UNSIGNED
 from botocore.config import Config as BotoConfig
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,9 +18,9 @@ class BedrockConnection(BaseModel):
 
 
 class BedrockFactory(AdapterBackedFactory):
-    """Authenticates through the standard AWS credential chain (IAM role on EC2/ECS/EKS,
-    environment, or a named profile). A credential_ref is only for environments without a
-    role: it must resolve to JSON with aws_access_key_id / aws_secret_access_key."""
+    """Without a credential_ref, authenticates through the standard AWS credential chain (IAM
+    role on EC2/ECS/EKS, environment, or a named profile). A credential_ref resolves to either a
+    Bedrock API key or JSON with aws_access_key_id / aws_secret_access_key."""
 
     provider = "bedrock"
     connection_schema = BedrockConnection
@@ -27,8 +28,14 @@ class BedrockFactory(AdapterBackedFactory):
     async def config(self, model_config: ModelConfigurationInput) -> None:
         connection = self.validate_configuration(model_config)
         session_kwargs: dict = {"profile_name": connection.profile} if connection.profile else {}
+        api_key: str | None = None
         if model_config.credential_ref is not None:
-            session_kwargs.update(self._static_keys(await self.credentials.resolve(model_config.credential_ref)))
+            secret = (await self.credentials.resolve(model_config.credential_ref) or "").strip()
+            if secret.startswith("{"):
+                session_kwargs = {**session_kwargs, **self._static_keys(secret)}
+            else:
+                api_key = secret
+        auth: dict = {"signature_version": UNSIGNED} if api_key else {}
         try:
             session = boto3.session.Session(**session_kwargs)
         except Exception as err:  # e.g. ProfileNotFound
@@ -42,8 +49,15 @@ class BedrockFactory(AdapterBackedFactory):
                 connect_timeout=self.settings.connect_timeout_seconds,
                 read_timeout=self.settings.request_timeout_seconds,
                 retries={"max_attempts": 3, "mode": "standard"},
+                **auth,
             ),
         )
+        if api_key:
+            # A Bedrock API key replaces SigV4 signing. It is set on this client only.
+            def add_api_key(request, **_) -> None:
+                request.headers["Authorization"] = f"Bearer {api_key}"
+
+            client.meta.events.register("before-send.bedrock-runtime", add_api_key)
         self._install(BedrockAdapter(client, model_config.model_id), model_config)
 
     @staticmethod

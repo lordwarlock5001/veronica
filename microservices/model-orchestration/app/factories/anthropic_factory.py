@@ -1,7 +1,9 @@
+import os
+
 from anthropic import AsyncAnthropic
 from pydantic import BaseModel, ConfigDict, HttpUrl
 
-from app.core.exceptions import ErrorCode, OrchestrationError
+from app.core.exceptions import ErrorCode, OrchestrationError, ProviderError
 from app.factories.base import AdapterBackedFactory
 from app.providers.anthropic import AnthropicAdapter
 from app.schemas.model import ModelConfigurationInput
@@ -25,6 +27,10 @@ class AnthropicFactory(AdapterBackedFactory):
             )
         # With no credential_ref the SDK uses its default lookup (ANTHROPIC_API_KEY, etc.).
         api_key = await self.credentials.resolve(model_config.credential_ref)
+        if api_key is None and not (os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")):
+            raise ProviderError(
+                ErrorCode.AUTHENTICATION_FAILED, detail="ANTHROPIC_API_KEY is not set on the model-orchestration server"
+            )
         client = AsyncAnthropic(
             api_key=api_key,
             base_url=str(connection.base_url) if connection.base_url else None,

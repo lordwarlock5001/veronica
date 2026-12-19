@@ -40,7 +40,7 @@ class AuthSettings(BaseModel):
 class CredentialSettings(BaseModel):
     # Model configurations may only reference these environment variables, so an admin
     # cannot point a model at the service's own secrets (e.g. the Mongo password).
-    allowed_env_vars: list[str] = ["ANTHROPIC_API_KEY", "VLLM_API_KEY", "OLLAMA_API_KEY"]
+    allowed_env_vars: list[str] = ["ANTHROPIC_API_KEY", "AWS_BEARER_TOKEN_BEDROCK", "VLLM_API_KEY", "OLLAMA_API_KEY"]
     secret_cache_ttl_seconds: int = 300
 
 

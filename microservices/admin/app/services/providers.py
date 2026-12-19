@@ -27,8 +27,8 @@ PROVIDER_INFO: dict[str, dict[str, str]] = {
     "bedrock": {
         "label": "AWS Bedrock",
         "description": "Models on Amazon Bedrock, called through the Converse API.",
-        "credential_mode": "aws_chain",
-        "credential_help": "Bedrock signs requests with the AWS credentials of the model-orchestration server (an IAM role, or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in its environment). Nothing is set per model.",
+        "credential_mode": "optional_env",
+        "credential_help": "For a Bedrock API key pick AWS_BEARER_TOKEN_BEDROCK. With no choice the server's own AWS credentials are used (IAM role, environment or profile).",
     },
     "anthropic": {
         "label": "Anthropic Claude",

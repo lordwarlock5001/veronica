@@ -15,3 +15,4 @@ requirements-dev.txt
 # Never ship credentials in the image
 config.json
 config.example.json
+.env
