@@ -90,6 +90,78 @@ Potential integrations include:
 
 The objective is to build a coding-focused LLM environment that can access relevant external context and tools when required.
 
+## ☁️ Deploy to AWS EKS with Terraform
+
+Terraform deploys the web UI, the five services and MongoDB to an EKS cluster sized for a single user. GPU nodes and vLLM are not included yet, so models come from the Anthropic API or Amazon Bedrock.
+
+| Folder | Creates |
+|---|---|
+| `terraform/environments/dev/infra` | VPC, EKS cluster with one node, ECR repositories, IAM roles |
+| `terraform/environments/dev/app` | Secrets, MongoDB, services, load balancer |
+
+**Cost:** roughly US$130 a month while it exists, plus model usage.
+
+**You need:** Terraform 1.10+, AWS CLI v2 (signed in), Docker (running), kubectl and an [Anthropic API key](https://console.anthropic.com/).
+
+### 1. Create the infrastructure
+
+```bash
+cd terraform/environments/dev/infra
+cp terraform.tfvars.example terraform.tfvars
+# In terraform.tfvars, set allowed_cidrs to your public IP with /32
+# (find it with: curl -s https://checkip.amazonaws.com)
+terraform init
+terraform apply
+```
+
+### 2. Build and push the images
+
+From the repository root (add the region as a second argument if it is not `us-east-1`):
+
+```bash
+scripts/build_and_push.sh v1
+```
+
+### 3. Deploy the application with your Anthropic key
+
+Don't write the key into any file. Terraform reads it from the `TF_VAR_anthropic_api_key` environment variable. From the repository root:
+
+```bash
+cd terraform/environments/dev/app
+cp terraform.tfvars.example terraform.tfvars   # image_tag = "v1"
+
+# Paste the key and press Enter; nothing is shown while you type
+read -rs TF_VAR_anthropic_api_key && export TF_VAR_anthropic_api_key
+
+terraform init
+terraform apply                                # prints the app URL
+```
+
+### 4. Add an Anthropic model
+
+1. Open the URL, sign up, and make yourself admin ([how](terraform/README.md#first-login)).
+2. Log out and back in, then open `/admin` and add a model:
+   - **Provider:** Anthropic
+   - **Model identifier:** for example `claude-sonnet-5-6`
+   - **API key (environment variable):** `ANTHROPIC_API_KEY`
+3. Grant your user access to the model, then start chatting.
+
+### Good to know
+
+- Set `TF_VAR_anthropic_api_key` again before every later `terraform apply` of `app` from a new terminal. Otherwise the key is removed from the cluster.
+- After changing to a different key, apply and then restart the service that uses it:
+
+  ```bash
+  aws eks update-kubeconfig --region us-east-1 --name veronica-dev
+  kubectl -n veronica rollout restart deploy/model-orchestration
+  ```
+
+- The key is stored in plain text in `terraform.tfstate`. Keep that file private and never commit it.
+- Without an ACM certificate the app is served over plain HTTP.
+- To remove everything (this deletes the database), run `terraform destroy` in `app` first, then in `infra`.
+
+More detail: [terraform/README.md](terraform/README.md).
+
 ## 📁 Planned Repository Structure
 
 ```text
