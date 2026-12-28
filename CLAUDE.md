@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Early development. The frontend (`web-ui/`), the microservices (`microservices/`) and the VS Code extension (`vscode-extension/`) exist. The infrastructure parts (Terraform, Ansible, Ollama, vLLM, MCP) are still planned, as described in `README` (no file extension). There are no tests or lint config yet.
+Early development. The frontend (`web-ui/`), the microservices (`microservices/`) and the VS Code extension (`vscode-extension/`) exist. `terraform/` deploys the app to EKS for a single user (see `terraform/README.md`; no GPU or vLLM yet). The other infrastructure parts (Ansible, Ollama, vLLM, MCP) are still planned, as described in `README` (no file extension). There are no tests or lint config yet.
 
 ## Web UI (`web-ui/`)
 
