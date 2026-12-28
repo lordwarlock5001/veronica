@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|PowerShell|mcp__aws-mcp__aws___(run_script|get_presigned_url)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-aws-terraform.py\"",
+            "timeout": 10,
+            "onFailure": "block",
+            "statusMessage": "Checking for AWS/Terraform commands"
+          }
+        ]
+      }
+    ]
+  }
+}
