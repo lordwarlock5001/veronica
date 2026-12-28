@@ -6,6 +6,8 @@ const { VeronicaApi } = require('./src/api');
 const { Agent } = require('./src/agent');
 const { createTools } = require('./src/tools');
 const { isProtected } = require('./src/permissions');
+const { McpManager } = require('./src/mcp');
+const { createStore, addServer, manageServers } = require('./src/mcpUi');
 
 const DIFF_SCHEME = 'veronica-diff';
 
@@ -57,12 +59,21 @@ class ChatViewProvider {
     this.view = null;
     this.lastEditor = vscode.window.activeTextEditor;
     this.includeCurrent = true;
+    this.mcp = new McpManager(createStore(context));
+    const tools = createTools({ getConfig, output });
 
     this.agent = new Agent({
       api: this.api,
-      tools: createTools({ getConfig, output }),
+      tools: {
+        prepare: async (call) => (['mcp', 'mcp_describe'].includes(call.name) ? this.mcp.prepare(call) : tools.prepare(call)),
+      },
       getConfig,
-      getEnv: () => ({ workspaceName: vscode.workspace.workspaceFolders?.[0]?.name, platform: process.platform }),
+      getEnv: () => ({
+        workspaceName: vscode.workspace.workspaceFolders?.[0]?.name,
+        platform: process.platform,
+        // At most a third of the context, so there is room left for the conversation.
+        mcp: this.mcp.catalog(Math.floor(getConfig().maxContextChars / 3)),
+      }),
       allowCommand: async (command) => {
         const config = vscode.workspace.getConfiguration('veronica');
         const list = config.get('commands.allow') ?? [];
@@ -98,6 +109,7 @@ class ChatViewProvider {
 
   dispose() {
     this.agent.stop();
+    this.mcp.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 
@@ -139,6 +151,7 @@ class ChatViewProvider {
 <section id="chat" hidden>
   <header>
     <span class="brand">Veronica</span>
+    <button class="icon" id="mcp" title="MCP servers" aria-label="MCP servers"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2v3M10.5 2v3M4 5h8v3a4 4 0 0 1-8 0zM8 12v2.500"/></svg></button>
     <button class="icon" id="newChat" title="New chat" aria-label="New chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8.5v4a1 1 0 0 1-1 1H3.500a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4M12 2l2 2-6 6H6V8z"/></svg></button>
     <button class="icon" id="logout" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.500H3.500a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6M10 5l3 3-3 3M13 8H6"/></svg></button>
   </header>
@@ -223,6 +236,8 @@ class ChatViewProvider {
         return this.postAttachments();
       case 'stop':
         return this.agent.stop();
+      case 'mcp':
+        return manageServers(this.mcp);
       case 'addFiles':
         return this.pickFiles();
       case 'toggleCurrentFile':
@@ -421,7 +436,7 @@ class ChatViewProvider {
   async send(text, { includeEditor = false } = {}) {
     text = text.trim();
     const attached = [...this.attachments.values()].map((a) => a.text).join('\n');
-    if ((!text && !attached) || this.agent.running) return;
+    if ((!text && !attached) || this.agent.running || this.preparing) return;
     if (!this.selected) return this.post({ type: 'error', text: 'No model is available. Ask an admin to grant you one.' });
     if (!text) text = 'Analyse this code: explain what it does, find bugs and risks, and suggest improvements.';
 
@@ -431,6 +446,15 @@ class ChatViewProvider {
     this.post({ type: 'user', text, files: sent });
     this.attachments.clear();
     this.postAttachments();
+    this.preparing = true;
+    try {
+      this.post({ type: 'busy', value: true });
+      for (const failed of await this.mcp.connectAll()) {
+        this.post({ type: 'notice', text: `MCP server ${failed.name} is unavailable: ${failed.error}` });
+      }
+    } finally {
+      this.preparing = false;
+    }
     await this.agent.run(attached ? `${attached}\n${text}` : text, { model: this.selected, context });
   }
 
@@ -469,7 +493,7 @@ class ChatViewProvider {
         title,
         detail,
         canDiff: Boolean(diff),
-        always: category === 'command' ? 'Always allow this command' : 'Allow edits for this chat',
+        always: { command: 'Always allow this command', mcp: 'Allow this tool for this chat' }[category] ?? 'Allow edits for this chat',
       });
       // Make sure the user notices even if the sidebar is collapsed.
       this.view?.show?.(true);
@@ -517,6 +541,8 @@ function activate(context) {
       return provider.attachFiles(uris);
     }),
     vscode.commands.registerCommand('veronica.analyseProject', () => provider.askAboutProject()),
+    vscode.commands.registerCommand('veronica.addMcpServer', () => addServer(provider.mcp)),
+    vscode.commands.registerCommand('veronica.mcpServers', () => manageServers(provider.mcp)),
     vscode.commands.registerCommand('veronica.showOutput', () => output.show()),
     vscode.commands.registerCommand('veronica.explainSelection', () => provider.ask('Explain the selected code.')),
     vscode.commands.registerCommand('veronica.fixSelection', () =>

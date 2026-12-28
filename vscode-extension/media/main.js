@@ -227,6 +227,7 @@
   });
 
   els.input.addEventListener('input', autosize);
+  $('mcp').addEventListener('click', () => vscode.postMessage({ type: 'mcp' }));
   $('addFiles').addEventListener('click', () => vscode.postMessage({ type: 'addFiles' }));
   $('current').addEventListener('click', () => vscode.postMessage({ type: 'toggleCurrentFile' }));
   for (const button of document.querySelectorAll('.suggestion')) {

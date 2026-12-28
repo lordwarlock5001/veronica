@@ -8,7 +8,7 @@ const { decideCommand } = require('./permissions');
 
 const MAX_RESULT_CHARS = 12000;
 
-function systemPrompt({ workspaceName, platform }) {
+function systemPrompt({ workspaceName, platform, mcp = '' }) {
   return `You are Veronica Code, a coding assistant working inside VS Code on the user's project.
 Workspace: ${workspaceName || '(no folder open)'} (${platform}). Paths are relative to the workspace root.
 
@@ -22,11 +22,7 @@ You can act with tools. To use one, write a tool block. Write ONE tool block per
 the complete file content
 </tool>
 <tool name="edit_file" path="src/app.py">
-<<<<<<< SEARCH
 exact existing lines
-=======
-replacement lines
->>>>>>> REPLACE
 </tool>
 <tool name="run_command">npm test</tool>
 
@@ -36,7 +32,7 @@ Rules:
 - Look before you change: ALWAYS read_file first, in an earlier reply, then edit. For a small file (under about 80 lines) prefer write_file with the complete corrected content: it is the most reliable. For a larger file use edit_file; the SEARCH lines must be copied exactly from what read_file returned.
 - write_file, edit_file and run_command need the user's approval and can be denied. If one is denied, do not repeat it; ask what to do or take another approach.
 - Never read or write secrets (.env files, keys, config.json).
-- When the task is done, answer in plain text with a short summary and no tool block. Be concise.`;
+- When the task is done, answer in plain text with a short summary and no tool block. Be concise.${mcp}`;
 }
 
 class Agent {
@@ -53,6 +49,7 @@ class Agent {
     Object.assign(this, { api, tools, getConfig, ui, allowCommand, getEnv });
     this.history = [];
     this.sessionEdits = false;
+    this.sessionTools = new Set(); // MCP tools allowed for this chat
     this.controller = null;
     this.running = false;
     this.stopped = false;
@@ -62,6 +59,7 @@ class Agent {
     this.stop();
     this.history = [];
     this.sessionEdits = false;
+    this.sessionTools.clear();
   }
 
   stop() {
@@ -165,6 +163,7 @@ class Agent {
     let decision = { action: 'allow' };
     if (prepared.category === 'command') decision = decideCommand(prepared.command, { allow: config.commandsAllow, deny: config.commandsDeny });
     else if (prepared.category === 'write' && !(config.autoApproveEdits || this.sessionEdits)) decision = { action: 'ask' };
+    else if (prepared.category === 'mcp' && !this.sessionTools.has(prepared.key)) decision = { action: 'ask' };
 
     if (decision.action === 'deny') {
       this.ui.post({ type: 'tool', id, title: prepared.title, detail: prepared.detail, status: 'denied', text: decision.reason });
@@ -186,6 +185,7 @@ class Agent {
       }
       if (answer === 'always') {
         if (prepared.category === 'command') await this.allowCommand(prepared.command);
+        else if (prepared.category === 'mcp') this.sessionTools.add(prepared.key);
         else this.sessionEdits = true;
       }
     } else {

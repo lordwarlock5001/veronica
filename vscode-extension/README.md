@@ -40,6 +40,22 @@ The file open in the editor (or just the lines you selected) is sent with your m
 The chip above the message box shows which file; click it to leave the file out. Protected files are never sent.
 Press **+** to add more files from the workspace or from anywhere on your computer. The model picker is grouped by provider.
 
+## MCP servers
+
+Click the plug icon at the top of the sidebar (or run **Veronica: Add MCP Server**) and pick:
+
+- **GitHub**: needs a [personal access token](https://github.com/settings/tokens). Give it only the access you need.
+- **Apify**: needs your Apify API token.
+- **Local server (command)** or **Remote server (URL)** for any other MCP server.
+- **Paste JSON**: the `{"mcpServers": {...}}` block that servers publish for Claude and other agents.
+
+Then just ask, for example *"list my open pull requests"*. Every MCP tool call asks first; **Allow this tool for this
+chat** stops it asking again until New Chat. Tokens are kept in VS Code SecretStorage and are never sent to the model.
+A local server is a program that runs on your computer with your rights, so only add ones you trust. Servers are saved
+per user, never per workspace. Tools only are supported (no MCP resources or prompts, and no browser sign-in: use a token).
+
+Servers with many tools use a lot of a small model's context. Raise `veronica.maxContextChars` for large models.
+
 ## Permissions
 
 Every change shows an approval card in the chat:
@@ -90,6 +106,7 @@ extension.js        sidebar view, commands, approval and diff plumbing
 src/agent.js        the loop: model -> tool call -> permission check -> result
 src/tools.js        read/search/diagnostics/write/edit/run, path and symlink checks
 src/permissions.js  allow/deny matching and protected files (pure, tested)
+src/mcp.js          MCP client (stdio and HTTP) and server list; src/mcpUi.js the pickers
 src/parser.js       tool tag and SEARCH/REPLACE parsing (pure, tested)
 src/api.js          gateway client: login, refresh, models, SSE chat
 media/              webview UI (DOM only, nothing from the model is inserted as HTML)

@@ -2,7 +2,7 @@
   "name": "veronica-code",
   "displayName": "Veronica Code",
   "description": "An AI coding agent in VS Code that uses your Veronica models: reads and edits files, runs commands, with your approval.",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "veronica",
   "license": "UNLICENSED",
   "private": true,
@@ -36,6 +36,16 @@
       ]
     },
     "commands": [
+      {
+        "command": "veronica.addMcpServer",
+        "title": "Add MCP Server",
+        "category": "Veronica"
+      },
+      {
+        "command": "veronica.mcpServers",
+        "title": "Manage MCP Servers",
+        "category": "Veronica"
+      },
       {
         "command": "veronica.newChat",
         "title": "New Chat",
